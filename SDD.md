@@ -23,155 +23,81 @@
 
 ## Design-notes (10)
 
-### DESIGN-CH-1 — Configuration module design
-
-**Kind:** design-note | **Status:** draft
-
-The configuration module is responsible for loading repository-local
-settings from `.vibe-req.yaml` and exposing focused helpers such as
-`config_is_ignored_dir()`.
-
-The design keeps the implementation small and dependency-light so config
-lookup remains predictable in local development and in CI environments.
-
-
-**Traceability:**
-
-- `[part-of]` → SDD-MAIN-001
-- `[elaborates]` → REQ-001
-- `[elaborates]` → REQ-005
-- `[elaborates]` → REQ-006
-- `[verifies]` ← TC-CONFIG-001
-
----
-
-### DESIGN-CH-2 — File Format: YAML (Primary)
+### DESIGN-CH-1 — Architecture Overview
 
 **Kind:** design-note | **Status:** approved
 
-Related requirements: REQ-002, REQ-007, REQ-008.
-
-A requirement file (e.g., `requirements/sw/REQ-SW-001.yaml`):
-
-```yaml
-id: REQ-SW-001
-title: "User authentication"
-type: functional
-status: approved
-priority: high
-description: |
-  The system shall authenticate users before granting access to any
-  protected resource.
-rationale: |
-  Prevents unauthorized access in accordance with the project security policy.
-verification: test
-tags:
-  - security
-  - authentication
-sources:
-  - external: EU-2016-679:article:32   # GDPR Article 32
-links:
-  - id: REQ-SW-002
-    relation: parent
-  - id: REQ-SYS-005
-    relation: derives-from
-  - artefact: src/auth/login.c
-    relation: implemented-in
-  - artefact: tests/auth/test_login.c
-    relation: verified-by
-```
-
-The canonical format for an external source reference in any requirement
-file is:
+The tool discovers requirement files automatically by scanning the entire
+repository for recognized file extensions (e.g., `.yaml`/`.yml` files
+containing a top-level `id` field). Projects may optionally add a
+`.vibe-req.yaml` configuration file at the repository root to provide glob
+patterns that restrict or extend discovery. The directory layout below is
+the **recommended convention** produced by `vibe-req init`; it is not
+enforced:
 
 ```
-<EXT-ID>:<section-type>:<section-number>
+project-repo/
+├── requirements/
+│   ├── sys/          # System-level requirements (recommended)
+│   ├── sw/           # Software requirements (recommended)
+│   ├── hw/           # Hardware requirements (recommended)
+│   └── safety/       # Safety / regulatory requirements (recommended)
+├── stories/          # User stories (recommended)
+├── design/           # System design documents (SDD) (recommended)
+├── tests/            # Test cases (recommended)
+├── external/         # Normative references (standards, directives) (recommended)
+└── .vibe-req.yaml    # Optional configuration (glob patterns, ID prefix, schema version, …)
+
+          ┌──────────────────────────────────────┐
+          │          vibe-req  (binary)          │
+          │                                      │
+          │  ┌─────────┐  ┌──────────────────┐   │
+          │  │   CLI   │  │   GUI (optional) │   │
+          │  └────┬────┘  └────────┬─────────┘   │
+          │       │                │             │
+          │  ┌────▼────────────────▼──────────┐  │
+          │  │         Core Library           │  │
+          │  │  parser · validator · linker   │  │
+          │  │  reporter · tracer             │  │
+          │  └────────────────────────────────┘  │
+          └──────────────┬───────────────────────┘
+                         │ reads / writes
+                    ┌────▼────┐
+                    │  files  │  (YAML, …)
+                    └─────────┘
 ```
-
-Where `<section-type>` is one of `clause`, `article`, `annex`, or `section`,
-and `<EXT-ID>` is the `id` field of the corresponding external normative
-source document. Example: `EU-2016-679:article:32`,
-`EN-ISO-13849-2023:clause:4.5.2`, `EXT-MACH-DIR:annex:I-1.1.2`.
-
-An external normative source file (`external/EU-Machinery-Dir-2006-42-EC.yaml`):
-
-```yaml
-id: EXT-MACH-DIR
-title: "EU Machinery Directive 2006/42/EC"
-type: directive
-issuer: "European Parliament and of the Council"
-year: 2006
-clauses:
-  - id: annex-I-1.1.2
-    title: "Principles of safety integration"
-    summary: |
-      Machinery must be designed and constructed so that it is fitted for
-      its function and can be operated, adjusted, and maintained without
-      putting persons at risk.
-```
-
-A test case file (e.g., `tests/TC-SW-001.yaml`):
-
-```yaml
-id: TC-SW-001
-title: "User authentication with valid credentials"
-description: |
-  Verify that the system grants access to a protected resource when
-  a user provides valid credentials.
-preconditions:
-  - A registered user account with username "testuser" exists.
-  - The protected resource endpoint is available.
-steps:
-  - step: 1
-    action: "Submit a login request with username 'testuser' and the correct password."
-    expected-output: "The system returns an authentication token and HTTP 200."
-  - step: 2
-    action: "Use the authentication token to request the protected resource."
-    expected-output: "The system returns the resource content and HTTP 200."
-expected-result: "The user gains access to the protected resource."
-verification: test
-status: approved
-links:
-  - id: REQ-SW-001
-    relation: verifies
-```
-
-YAML files may also contain multiple entities in one physical file using
-YAML document separators:
-
-```yaml
----
-id: REQ-SW-001
-title: "User authentication"
-type: functional
-status: approved
-priority: high
-description: |
-  The system shall authenticate users before granting access to protected resources.
----
-id: REQ-SW-002
-title: "Session timeout"
-type: non-functional
-status: draft
-priority: medium
-description: |
-  The system shall expire inactive sessions after a configurable timeout.
-```
-
-For multi-document YAML, each YAML document maps to exactly one entity.
 
 
 **Tags:**
 
-- file-format
-- yaml
+- architecture
+- overview
 
 **Traceability:**
 
+- `[elaborates]` → REQ-001
+- `[elaborates]` → REQ-005
+- `[elaborates]` → REQ-006
+- `[part-of]` → SDD-MAIN-001
+- `[verifies]` ← TC-CONFIG-001
+
+---
+
+### DESIGN-CH-2 — YAML parsing architecture
+
+**Kind:** design-note | **Status:** draft
+
+YAML parsing is split into focused helpers for entity parsing, link parsing,
+and shared scalar extraction. This keeps the parser maintainable while still
+supporting multi-document streams and traceability aliases.
+
+
+**Traceability:**
+
+- `[part-of]` → SDD-MAIN-001
 - `[elaborates]` → REQ-002
 - `[elaborates]` → REQ-007
 - `[elaborates]` → REQ-008
-- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-YAML-SIMPLE-001
 
 ---
@@ -261,6 +187,8 @@ type-specific fields without deep inheritance trees.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
+- `[refines]` ← DESIGN-CH-12
+- `[refines]` ← DESIGN-CH-12-8
 - `[part-of]` ← DESIGN-CH-6-1
 - `[part-of]` ← DESIGN-CH-6-2
 - `[part-of]` ← DESIGN-CH-6-3
@@ -323,31 +251,19 @@ rendered documents without overloading the short description field.
 
 ---
 
-### DESIGN-CH-7-1 — Implemented CLI Commands
+### DESIGN-CH-7-1 — Scaffold generation design
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-| Command | Description |
-|---|---|
-| *(default)* | List all entities using the legacy Requirement struct (id, title, type, status, priority) |
-| `list` | List all entities (ECS model) with optional filters. Alias: `entities` |
-| `trace <id>` | Show entity metadata, outgoing links, and incoming links for a given ID |
-| `coverage` | Report how many requirements have traceability links to tests or code |
-| `orphan` | List requirements and test cases with no traceability links in either direction |
-| `links` | Print all relations as a Subject → Relation → Object table |
-| `report` | Generate a Markdown or HTML report of all entities (or a filtered subset) |
-| `new <type> <id>` | Scaffold a new entity YAML file in the current (or specified) directory |
+The `new` command emits minimal but type-aware YAML scaffolds so users can
+quickly create valid entities while preserving the plain-text, versioned
+workflow the project is built around.
 
-
-**Tags:**
-
-- cli
-- commands
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-7
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-7
 - `[verifies]` ← TC-NEW-CMD-001
 
 ---
