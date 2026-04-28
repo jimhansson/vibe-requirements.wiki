@@ -45,21 +45,133 @@ lookup remains predictable in local development and in CI environments.
 
 ---
 
-### DESIGN-CH-2 — YAML parsing architecture
+### DESIGN-CH-2 — File Format: YAML (Primary)
 
-**Kind:** design-note | **Status:** draft
+**Kind:** design-note | **Status:** approved
 
-YAML parsing is split into focused helpers for entity parsing, link parsing,
-and shared scalar extraction. This keeps the parser maintainable while still
-supporting multi-document streams and traceability aliases.
+Related requirements: REQ-002, REQ-007, REQ-008.
 
+A requirement file (e.g., `requirements/sw/REQ-SW-001.yaml`):
+
+```yaml
+id: REQ-SW-001
+title: "User authentication"
+type: functional
+status: approved
+priority: high
+description: |
+  The system shall authenticate users before granting access to any
+  protected resource.
+rationale: |
+  Prevents unauthorized access in accordance with the project security policy.
+verification: test
+tags:
+  - security
+  - authentication
+sources:
+  - external: EU-2016-679:article:32   # GDPR Article 32
+links:
+  - id: REQ-SW-002
+    relation: parent
+  - id: REQ-SYS-005
+    relation: derives-from
+  - artefact: src/auth/login.c
+    relation: implemented-in
+  - artefact: tests/auth/test_login.c
+    relation: verified-by
+```
+
+The canonical format for an external source reference in any requirement
+file is:
+
+```
+<EXT-ID>:<section-type>:<section-number>
+```
+
+Where `<section-type>` is one of `clause`, `article`, `annex`, or `section`,
+and `<EXT-ID>` is the `id` field of the corresponding external normative
+source document. Example: `EU-2016-679:article:32`,
+`EN-ISO-13849-2023:clause:4.5.2`, `EXT-MACH-DIR:annex:I-1.1.2`.
+
+An external normative source file (`external/EU-Machinery-Dir-2006-42-EC.yaml`):
+
+```yaml
+id: EXT-MACH-DIR
+title: "EU Machinery Directive 2006/42/EC"
+type: directive
+issuer: "European Parliament and of the Council"
+year: 2006
+clauses:
+  - id: annex-I-1.1.2
+    title: "Principles of safety integration"
+    summary: |
+      Machinery must be designed and constructed so that it is fitted for
+      its function and can be operated, adjusted, and maintained without
+      putting persons at risk.
+```
+
+A test case file (e.g., `tests/TC-SW-001.yaml`):
+
+```yaml
+id: TC-SW-001
+title: "User authentication with valid credentials"
+description: |
+  Verify that the system grants access to a protected resource when
+  a user provides valid credentials.
+preconditions:
+  - A registered user account with username "testuser" exists.
+  - The protected resource endpoint is available.
+steps:
+  - step: 1
+    action: "Submit a login request with username 'testuser' and the correct password."
+    expected-output: "The system returns an authentication token and HTTP 200."
+  - step: 2
+    action: "Use the authentication token to request the protected resource."
+    expected-output: "The system returns the resource content and HTTP 200."
+expected-result: "The user gains access to the protected resource."
+verification: test
+status: approved
+links:
+  - id: REQ-SW-001
+    relation: verifies
+```
+
+YAML files may also contain multiple entities in one physical file using
+YAML document separators:
+
+```yaml
+---
+id: REQ-SW-001
+title: "User authentication"
+type: functional
+status: approved
+priority: high
+description: |
+  The system shall authenticate users before granting access to protected resources.
+---
+id: REQ-SW-002
+title: "Session timeout"
+type: non-functional
+status: draft
+priority: medium
+description: |
+  The system shall expire inactive sessions after a configurable timeout.
+```
+
+For multi-document YAML, each YAML document maps to exactly one entity.
+
+
+**Tags:**
+
+- file-format
+- yaml
 
 **Traceability:**
 
-- `[part-of]` → SDD-MAIN-001
 - `[elaborates]` → REQ-002
 - `[elaborates]` → REQ-007
 - `[elaborates]` → REQ-008
+- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-YAML-SIMPLE-001
 
 ---
@@ -132,14 +244,19 @@ only declared links should be shown.
 
 ---
 
-### DESIGN-CH-6 — Entity component model
+### DESIGN-CH-6 — Entity-Component-Inspired Domain Model
 
-**Kind:** design-note | **Status:** draft
+**Kind:** design-note | **Status:** approved
 
-The Entity structure uses a component-oriented layout so optional metadata
-such as document membership, user story fields, and traceability can evolve
-without forcing every entity kind into a rigid schema.
+An ECS-inspired model can separate common, regular fields from irregular,
+type-specific fields without deep inheritance trees.
 
+
+**Tags:**
+
+- architecture
+- ecs
+- domain-model
 
 **Traceability:**
 
@@ -206,19 +323,31 @@ rendered documents without overloading the short description field.
 
 ---
 
-### DESIGN-CH-7-1 — Scaffold generation design
+### DESIGN-CH-7-1 — Implemented CLI Commands
 
-**Kind:** design-note | **Status:** draft
+**Kind:** design-note | **Status:** approved
 
-The `new` command emits minimal but type-aware YAML scaffolds so users can
-quickly create valid entities while preserving the plain-text, versioned
-workflow the project is built around.
+| Command | Description |
+|---|---|
+| *(default)* | List all entities using the legacy Requirement struct (id, title, type, status, priority) |
+| `list` | List all entities (ECS model) with optional filters. Alias: `entities` |
+| `trace <id>` | Show entity metadata, outgoing links, and incoming links for a given ID |
+| `coverage` | Report how many requirements have traceability links to tests or code |
+| `orphan` | List requirements and test cases with no traceability links in either direction |
+| `links` | Print all relations as a Subject → Relation → Object table |
+| `report` | Generate a Markdown or HTML report of all entities (or a filtered subset) |
+| `new <type> <id>` | Scaffold a new entity YAML file in the current (or specified) directory |
 
+
+**Tags:**
+
+- cli
+- commands
 
 **Traceability:**
 
-- `[part-of]` → SDD-MAIN-001
 - `[part-of]` → DESIGN-CH-7
+- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-NEW-CMD-001
 
 ---
