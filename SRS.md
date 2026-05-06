@@ -698,6 +698,7 @@ enough context for the user to locate and correct the problem.
 **Traceability:**
 
 - `[part-of]` → SRS-MAIN-001
+- `[elaborates]` ← DESIGN-CH-7-4
 
 ---
 
@@ -923,6 +924,7 @@ requirements and related documents.
 **Traceability:**
 
 - `[part-of]` → SRS-MAIN-001
+- `[elaborates]` ← DESIGN-CH-7-4
 - `[verifies]` ← TC-NEW-CMD-001
 
 ---

@@ -171,42 +171,16 @@ For multi-document YAML, each YAML document maps to exactly one entity.
 
 ---
 
-### DESIGN-CH-5 — In-Memory Graph Model (Triplet Store)
+### DESIGN-CH-5 — TripletStore relation model
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-To support fast traceability queries and GUI editing, the core model should
-maintain an in-memory triplet store:
+Traceability is represented as subject-predicate-object triples so the same
+graph can answer requirement, document, artefact, and test relationships.
 
-```
-(subject, predicate, object)
-```
+A central relation model makes it possible to reuse traversal and reporting
+logic across commands such as `trace`, `report`, `coverage`, and `doc`.
 
-Examples:
-
-```
-(REQ-SW-001, derives-from, REQ-SYS-005)
-(REQ-SW-001, implemented-in, src/auth/login.c)
-(TC-SW-001, verifies, REQ-SW-001)
-(REQ-SW-001, cites, EU-2016-679:article:32)
-```
-
-Suggested internal structures:
-
-- `triples: Vec<Triple>` (or equivalent)
-- `by_subject: HashMap<EntityId, Vec<TripleId>>`
-- `by_object: HashMap<EntityId, Vec<TripleId>>`
-- `by_predicate: HashMap<Relation, Vec<TripleId>>`
-
-This keeps write operations simple while enabling efficient traversal for
-`trace`, `lint`, and GUI graph views.
-
-
-**Tags:**
-
-- architecture
-- triplet-store
-- graph-model
 
 **Traceability:**
 
@@ -219,50 +193,22 @@ This keeps write operations simple while enabling efficient traversal for
 
 ---
 
-### DESIGN-CH-5-1 — Link Mutation API (GUI + CLI)
+### DESIGN-CH-5-1 — TripletStore inverse inference
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Related requirements: REQ-066, REQ-068, REQ-069.
+Known relation pairs such as `implements` and `implemented-by` are inferred
+so users can author a single direction while the tool still answers queries
+in both directions.
 
-The core library should expose link mutation operations instead of letting
-GUI/CLI modify file models directly:
+Inferred triples are marked as derived so reporting can suppress them when
+only declared links should be shown.
 
-```
-add_link(subject, relation, object) -> Result<LinkId, Error>
-remove_link(link_id) -> Result<(), Error>
-remove_links(filter) -> Result<usize, Error>
-```
-
-Write-through variants for immediate persistence to disk:
-
-```
-add_link_and_flush(subject, relation, object) -> Result<LinkId, Error>
-remove_link_and_flush(link_id) -> Result<(), Error>
-remove_links_and_flush(filter) -> Result<usize, Error>
-```
-
-Required behavior:
-
-- Validate entity existence before insertion.
-- Reject exact duplicate links unless relation explicitly allows multiplicity.
-- Enforce relation constraints (`verifies` should typically originate from
-  test-case entities, etc.).
-- Preserve consistency between in-memory graph and per-file object model.
-- In write-through mode, update YAML files atomically as part of the same
-  operation.
-
-
-**Tags:**
-
-- triplet-store
-- api
-- mutation
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-5
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-5
 - `[verifies]` ← TC-TRIPLET-STORE-001
 
 ---
@@ -297,197 +243,70 @@ type-specific fields without deep inheritance trees.
 
 ---
 
-### DESIGN-CH-6-2 — Common Components (Regular Size)
+### DESIGN-CH-6-2 — Document metadata component
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Store predictable fields in dense component tables:
+Document entities carry `doc_meta` so SRS and SDD records can expose stable
+metadata like document type, version, client, and document status without
+special casing those fields elsewhere in the model.
 
-- `IdentityComponent` (`id`, `title`, `kind`)
-- `LifecycleComponent` (`status`, `priority`, `owner`, `version`)
-- `TextComponent` (`description`, `rationale`)
-- `TagComponent` (`tags`)
-- `SourceComponent` (`sources`)
-
-These components cover most entities and are suitable for cache-friendly
-storage and batch queries.
-
-
-**Tags:**
-
-- ecs
-- components
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-6
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-6
 - `[verifies]` ← TC-ENTITY-001
 
 ---
 
-### DESIGN-CH-6-3 — Irregular Components (Variable Size)
+### DESIGN-CH-6-3 — Document membership component
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Store sparse or large data in separate, optional components:
+The `documents:` field records which higher-level document an entity belongs
+to. Membership is projected into the relation graph as `part-of` so the same
+graph powers both document rendering and traceability inspection.
 
-- `AssumptionComponent` (`text`, `status`, `source`) — any entity may carry this
-- `ConstraintComponent` (`text`, `kind`, `source`) — any entity may carry this;
-  `kind` is e.g. `legal`, `technical`, `environmental`
-- `DocumentMetaComponent` (`title`, `doc-type`, `version`, `client`, `status`) —
-  any entity representing a document (SRS, SDD, …) may carry this
-- `DocumentMembershipComponent` (`doc_ids`, `count`) — attaches any entity to one
-  or more document entities
-- `TestProcedureComponent` (`preconditions`, `steps`, `expected-result`)
-- `ClauseCollectionComponent` (external standard clauses/annexes/articles)
-- `DocumentBodyComponent` (long free-form markdown/text blocks)
-- `AttachmentComponent` (references to binary or generated artifacts)
-
-Both `AssumptionComponent` and `ConstraintComponent` are pure ECS components:
-no specialised entity type is required to carry them. Any entity (requirement,
-story, design note, …) may have one or both attached. Links to documents or
-other requirements are handled via the shared relation component (`links:`).
-
-`DocumentMetaComponent` and `DocumentMembershipComponent` implement the ECS
-document model: a document (SRS, SDD, etc.) is just an entity with
-`ENTITY_KIND_DOCUMENT`. Its properties are expressed via
-`DocumentMetaComponent`; any other entity declares membership in one or more
-documents via `DocumentMembershipComponent`. This naturally supports multiple
-SRS per client and N:M entity-to-document relationships without a rigid type
-hierarchy.
-
-**YAML schema:**
-
-```yaml
-# A document entity
-id: SRS-CLIENT-001
-title: SRS for Client Project
-type: document          # also: srs, sdd
-doc-meta:
-  doc-type: SRS
-  version: 1.0
-  client: ClientCorp
-  status: approved
-
----
-# Any entity can declare membership in one or more documents
-id: REQ-SW-001
-type: functional
-documents:
-  - SRS-CLIENT-001
-  - SDD-SYS-001
-```
-
-> **Schema note:** The earlier `AssumptionComponent` included a `risk_if_false`
-> field. Under the new schema that information belongs either in the `text` of a
-> dedicated risk entity or in a linked document referenced via `source`. The
-> previous flat YAML keys (`statement:`, `risk_if_false:`, `constraint_type:`)
-> are replaced by nested `assumption:` and `constraint:` mapping nodes.
-
-This separation keeps the hot path small while allowing rich per-entity data.
-
-
-**Tags:**
-
-- ecs
-- components
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-6
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-6
 - `[verifies]` ← TC-ENTITY-001
 
 ---
 
-### DESIGN-CH-6-4 — Traceability Component
+### DESIGN-CH-6-4 — Document body component
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Traceability is an ECS component attached to any entity — not a separate
-`TraceabilityLink` entity type.
+Free-form authored content, such as design notes and sections, is stored in
+a document body component. That keeps longer prose available to reports and
+rendered documents without overloading the short description field.
 
-```c
-TraceabilityComponent {
-    entries: flat string of "\n"-separated "target_id\trelation_type" pairs
-    count:   number of outgoing links
-}
-```
-
-**YAML key:** `traceability` — a relation-keyed mapping where each key is a
-relation type and each value is a single target ID (scalar) or a list of
-target IDs (sequence):
-
-```yaml
-traceability:
-  derived-from: REQ-SYS-005
-  verified-by:
-    - TC-SW-001
-    - TC-SW-002
-  implemented-in: src/auth/login.c
-```
-
-**Relation types** are free-form strings (e.g. `"implements"`, `"verifies"`,
-`"refines"`, `"derived-from"`).
-
-**N:M relationships** are natural because any entity can carry the component
-and each entry points to any target entity or artefact.
-
-**Integration with TripletStore:** The component and the triplet store serve
-complementary roles that avoid duplication:
-
-- `TraceabilityComponent` on an `Entity` is the per-entity view populated
-  during YAML parsing. It is a fixed-size, stack-allocatable struct (no heap).
-- `TripletStore` is the global indexed view. Each entry in
-  `TraceabilityComponent` maps directly to a `(entity_id, relation_type,
-  target_id)` triple.
-- `entity_traceability_to_triplets(entity, store)` loads the component's
-  entries into the store as triples; the store deduplicates automatically.
-- Queries that need global lookup (e.g. "find everything verified by TC-SW-001")
-  are served by `triplet_store_find_by_object()`; per-entity forward reads are
-  served by the component directly.
-
-
-**Tags:**
-
-- ecs
-- traceability
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-6
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-6
 - `[verifies]` ← TC-ENTITY-001
 
 ---
 
-### DESIGN-CH-7-1 — Implemented CLI Commands
+### DESIGN-CH-7-1 — Scaffold generation design
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-| Command | Description |
-|---|---|
-| *(default)* | List all entities using the legacy Requirement struct (id, title, type, status, priority) |
-| `list` | List all entities (ECS model) with optional filters. Alias: `entities` |
-| `trace <id>` | Show entity metadata, outgoing links, and incoming links for a given ID |
-| `status` | Print counts by status, priority, and kind |
-| `coverage` | Report how many requirements have traceability links to tests or code |
-| `orphan` | List requirements and test cases with no traceability links in either direction |
-| `links` | Print all relations as a Subject → Relation → Object table |
-| `report` | Generate a Markdown or HTML report of all entities (or a filtered subset) |
-| `new <type> <id>` | Scaffold a new entity YAML file in the current (or specified) directory |
+The `new` command emits minimal but type-aware YAML scaffolds so users can
+quickly create valid entities while preserving the plain-text, versioned
+workflow the project is built around.
 
-
-**Tags:**
-
-- cli
-- commands
 
 **Traceability:**
 
+- `[part-of]` → SDD-MAIN-001
 - `[part-of]` → DESIGN-CH-7
-- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-NEW-CMD-001
 
 ---
