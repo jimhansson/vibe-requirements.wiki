@@ -389,7 +389,7 @@ the tool.
 
 **Kind:** requirement | **Status:** draft | **Priority:** should
 
-The tool shall support a User Story document type with: ID, title,
+The tool shall support a User Story document type with: key, title,
 narrative ("As a ... I want ... so that ..."), acceptance criteria, and links.
 
 
@@ -472,7 +472,7 @@ entries.
 **Kind:** requirement | **Status:** draft | **Priority:** should
 
 The tool shall support a Test Case document type with at minimum: unique
-ID, title, description, preconditions, test steps, expected results,
+key, title, description, preconditions, test steps, expected results,
 verification method (inspection, analysis, demonstration, test), status,
 and links to the requirements it verifies.
 
@@ -578,7 +578,7 @@ vocabulary is left to user or project configuration.
 **Kind:** requirement | **Status:** draft | **Priority:** may
 
 A requirement may optionally declare one or more sources, which can be
-another requirement ID or an external normative reference.
+another requirement key or an external normative reference.
 
 
 **Tags:**
@@ -1233,7 +1233,7 @@ only updating in-memory state.
 
 **Kind:** requirement | **Status:** draft | **Priority:** must
 
-The tool shall maintain entity provenance metadata mapping each entity ID
+The tool shall maintain entity provenance metadata mapping each entity key
 to its owning location (file path and document position within
 multi-document files) so updates are written to the correct document.
 

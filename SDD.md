@@ -45,142 +45,61 @@ lookup remains predictable in local development and in CI environments.
 
 ---
 
-### DESIGN-CH-2 — File Format: YAML (Primary)
+### DESIGN-CH-2 — YAML parsing architecture
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Related requirements: REQ-002, REQ-007, REQ-008.
+YAML parsing is split into focused helpers for entity parsing, link parsing,
+and shared scalar extraction. This keeps the parser maintainable while still
+supporting multi-document streams and traceability aliases.
 
-A requirement file (e.g., `requirements/sw/REQ-SW-001.yaml`):
-
-```yaml
-id: REQ-SW-001
-title: "User authentication"
-type: functional
-status: approved
-priority: high
-description: |
-  The system shall authenticate users before granting access to any
-  protected resource.
-rationale: |
-  Prevents unauthorized access in accordance with the project security policy.
-verification: test
-tags:
-  - security
-  - authentication
-sources:
-  - external: EU-2016-679:article:32   # GDPR Article 32
-links:
-  parent: REQ-SW-002
-  derives-from: REQ-SYS-005
-  implemented-in: src/auth/login.c
-  verified-by: tests/auth/test_login.c
-```
-
-The canonical format for an external source reference in any requirement
-file is:
-
-```
-<EXT-ID>:<section-type>:<section-number>
-```
-
-Where `<section-type>` is one of `clause`, `article`, `annex`, or `section`,
-and `<EXT-ID>` is the `id` field of the corresponding external normative
-source document. Example: `EU-2016-679:article:32`,
-`EN-ISO-13849-2023:clause:4.5.2`, `EXT-MACH-DIR:annex:I-1.1.2`.
-
-An external normative source file (`external/EU-Machinery-Dir-2006-42-EC.yaml`):
-
-```yaml
-id: EXT-MACH-DIR
-title: "EU Machinery Directive 2006/42/EC"
-type: directive
-issuer: "European Parliament and of the Council"
-year: 2006
-clauses:
-  - id: annex-I-1.1.2
-    title: "Principles of safety integration"
-    summary: |
-      Machinery must be designed and constructed so that it is fitted for
-      its function and can be operated, adjusted, and maintained without
-      putting persons at risk.
-```
-
-A test case file (e.g., `tests/TC-SW-001.yaml`):
-
-```yaml
-id: TC-SW-001
-title: "User authentication with valid credentials"
-description: |
-  Verify that the system grants access to a protected resource when
-  a user provides valid credentials.
-preconditions:
-  - A registered user account with username "testuser" exists.
-  - The protected resource endpoint is available.
-steps:
-  - step: 1
-    action: "Submit a login request with username 'testuser' and the correct password."
-    expected-output: "The system returns an authentication token and HTTP 200."
-  - step: 2
-    action: "Use the authentication token to request the protected resource."
-    expected-output: "The system returns the resource content and HTTP 200."
-expected-result: "The user gains access to the protected resource."
-verification: test
-status: approved
-links:
-  verifies: REQ-SW-001
-```
-
-YAML files may also contain multiple entities in one physical file using
-YAML document separators:
-
-```yaml
----
-id: REQ-SW-001
-title: "User authentication"
-type: functional
-status: approved
-priority: high
-description: |
-  The system shall authenticate users before granting access to protected resources.
----
-id: REQ-SW-002
-title: "Session timeout"
-type: non-functional
-status: draft
-priority: medium
-description: |
-  The system shall expire inactive sessions after a configurable timeout.
-```
-
-For multi-document YAML, each YAML document maps to exactly one entity.
-
-
-**Tags:**
-
-- file-format
-- yaml
 
 **Traceability:**
 
+- `[part-of]` → SDD-MAIN-001
 - `[elaborates]` → REQ-002
 - `[elaborates]` → REQ-007
 - `[elaborates]` → REQ-008
-- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-YAML-SIMPLE-001
 
 ---
 
-### DESIGN-CH-5 — TripletStore relation model
+### DESIGN-CH-5 — In-Memory Graph Model (Triplet Store)
 
-**Kind:** design-note | **Status:** draft
+**Kind:** design-note | **Status:** approved
 
-Traceability is represented as subject-predicate-object triples so the same
-graph can answer requirement, document, artefact, and test relationships.
+To support fast traceability queries and GUI editing, the core model should
+maintain an in-memory triplet store:
 
-A central relation model makes it possible to reuse traversal and reporting
-logic across commands such as `trace`, `report`, `coverage`, and `doc`.
+```
+(subject, predicate, object)
+```
 
+Examples:
+
+```
+(REQ-SW-001, derives-from, REQ-SYS-005)
+(REQ-SW-001, implemented-in, src/auth/login.c)
+(TC-SW-001, verifies, REQ-SW-001)
+(REQ-SW-001, cites, EU-2016-679:article:32)
+```
+
+Suggested internal structures:
+
+- `triples: Vec<Triple>` (or equivalent)
+- `by_subject: HashMap<EntityId, Vec<TripleId>>`
+- `by_object: HashMap<EntityId, Vec<TripleId>>`
+- `by_predicate: HashMap<Relation, Vec<TripleId>>`
+
+This keeps write operations simple while enabling efficient traversal for
+`trace`, `lint`, and GUI graph views.
+
+
+**Tags:**
+
+- architecture
+- triplet-store
+- graph-model
 
 **Traceability:**
 
@@ -213,19 +132,14 @@ only declared links should be shown.
 
 ---
 
-### DESIGN-CH-6 — Entity-Component-Inspired Domain Model
+### DESIGN-CH-6 — Entity component model
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-An ECS-inspired model can separate common, regular fields from irregular,
-type-specific fields without deep inheritance trees.
+The Entity structure uses a component-oriented layout so optional metadata
+such as document membership, user story fields, and traceability can evolve
+without forcing every entity kind into a rigid schema.
 
-
-**Tags:**
-
-- architecture
-- ecs
-- domain-model
 
 **Traceability:**
 
@@ -277,19 +191,63 @@ graph powers both document rendering and traceability inspection.
 
 ---
 
-### DESIGN-CH-6-4 — Document body component
+### DESIGN-CH-6-4 — Traceability Component
 
-**Kind:** design-note | **Status:** draft
+**Kind:** design-note | **Status:** approved
 
-Free-form authored content, such as design notes and sections, is stored in
-a document body component. That keeps longer prose available to reports and
-rendered documents without overloading the short description field.
+Traceability is an ECS component attached to any entity — not a separate
+`TraceabilityLink` entity type.
 
+```c
+TraceabilityComponent {
+    entries: flat string of "\n"-separated "target_key\trelation_type" pairs
+    count:   number of outgoing links
+}
+```
+
+**YAML key:** `traceability` — a relation-keyed mapping where each key is a
+relation type and each value is a single target key (scalar) or a list of
+target keys (sequence):
+
+```yaml
+traceability:
+  derived-from: REQ-SYS-005
+  verified-by:
+    - TC-SW-001
+    - TC-SW-002
+  implemented-in: src/auth/login.c
+```
+
+**Relation types** are free-form strings (e.g. `"implements"`, `"verifies"`,
+`"refines"`, `"derived-from"`).
+
+**N:M relationships** are natural because any entity can carry the component
+and each entry points to any target entity or artefact.
+
+**Integration with TripletStore:** The component and the triplet store serve
+complementary roles that avoid duplication:
+
+- `TraceabilityComponent` on an `Entity` is the per-entity view populated
+  during YAML parsing. It is a fixed-size, stack-allocatable struct (no heap).
+- `TripletStore` is the global indexed view. Each entry in
+  `TraceabilityComponent` maps directly to a `(entity_key, relation_type,
+  target_key)` triple.
+- `entity_traceability_to_triplets(entity, store)` loads the component's
+  entries into the store as triples; the store deduplicates automatically.
+- Queries that need global lookup (e.g. "find everything verified by TC-SW-001")
+  are served by `triplet_store_find_by_object()`; per-entity forward reads are
+  served by the component directly.
+
+
+**Tags:**
+
+- ecs
+- traceability
 
 **Traceability:**
 
-- `[part-of]` → SDD-MAIN-001
 - `[part-of]` → DESIGN-CH-6
+- `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-ENTITY-001
 
 ---
@@ -311,50 +269,19 @@ workflow the project is built around.
 
 ---
 
-### DESIGN-CH-7-2 — CLI Filter Flags
+### DESIGN-CH-7-2 — Report rendering design
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Filter flags (for `list` / `entities` / `report`):
+Report generation renders both Markdown and HTML from the same entity and
+relation data model, with escaping and inferred-link suppression handled at
+the formatter layer rather than duplicated in command logic.
 
-```
-vibe-req list [--kind <kind>] [--component <comp>] [--status <status>] [--priority <prio>]
-vibe-req report [--kind <kind>] [--component <comp>] [--status <status>] [--priority <prio>] \
-                [--format md|html] [--output <file>]
-```
-
-| Flag | Values |
-|---|---|
-| `--kind <kind>` | `requirement`, `group`, `story`, `design-note`, `section`, `assumption`, `constraint`, `test-case`, `external`, `document` |
-| `--component <comp>` | `user-story`, `acceptance-criteria`, `epic`, `assumption`, `constraint`, `doc-meta`, `doc-membership`, `doc-body`, `traceability`, `tags` |
-| `--status <status>` | e.g. `draft`, `approved`, `deprecated` |
-| `--priority <prio>` | e.g. `must`, `should`, `could` |
-
-Report options (for `report`):
-
-| Option | Description |
-|---|---|
-| `--format md` | Output Markdown (default) |
-| `--format html` | Output a self-contained HTML document |
-| `--output <file>` | Write the report to a file instead of stdout |
-
-Other options:
-
-| Option | Description |
-|---|---|
-| `--strict-links` | Used with `links`: warn when a known bidirectional relation is only declared in one direction; exits non-zero if any warnings are found |
-| `-h`, `--help` | Print usage and exit |
-
-
-**Tags:**
-
-- cli
-- filters
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-7
 - `[part-of]` → SDD-MAIN-001
+- `[part-of]` → DESIGN-CH-7
 - `[verifies]` ← TC-REPORT-001
 
 ---
