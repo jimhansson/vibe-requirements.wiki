@@ -38,9 +38,6 @@ lookup remains predictable in local development and in CI environments.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[elaborates]` → REQ-001
-- `[elaborates]` → REQ-005
-- `[elaborates]` → REQ-006
 - `[verifies]` ← TC-CONFIG-001
 
 ---
@@ -57,49 +54,20 @@ supporting multi-document streams and traceability aliases.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[elaborates]` → REQ-002
-- `[elaborates]` → REQ-007
-- `[elaborates]` → REQ-008
 - `[verifies]` ← TC-YAML-SIMPLE-001
 
 ---
 
-### DESIGN-CH-5 — In-Memory Graph Model (Triplet Store)
+### DESIGN-CH-5 — TripletStore relation model
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-To support fast traceability queries and GUI editing, the core model should
-maintain an in-memory triplet store:
+Traceability is represented as subject-predicate-object triples so the same
+graph can answer requirement, document, artefact, and test relationships.
 
-```
-(subject, predicate, object)
-```
+A central relation model makes it possible to reuse traversal and reporting
+logic across commands such as `trace`, `report`, `coverage`, and `doc`.
 
-Examples:
-
-```
-(REQ-SW-001, derives-from, REQ-SYS-005)
-(REQ-SW-001, implemented-in, src/auth/login.c)
-(TC-SW-001, verifies, REQ-SW-001)
-(REQ-SW-001, cites, EU-2016-679:article:32)
-```
-
-Suggested internal structures:
-
-- `triples: Vec<Triple>` (or equivalent)
-- `by_subject: HashMap<EntityId, Vec<TripleId>>`
-- `by_object: HashMap<EntityId, Vec<TripleId>>`
-- `by_predicate: HashMap<Relation, Vec<TripleId>>`
-
-This keeps write operations simple while enabling efficient traversal for
-`trace`, `lint`, and GUI graph views.
-
-
-**Tags:**
-
-- architecture
-- triplet-store
-- graph-model
 
 **Traceability:**
 
@@ -127,7 +95,6 @@ only declared links should be shown.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[part-of]` → DESIGN-CH-5
 - `[verifies]` ← TC-TRIPLET-STORE-001
 
 ---
@@ -169,7 +136,6 @@ special casing those fields elsewhere in the model.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[part-of]` → DESIGN-CH-6
 - `[verifies]` ← TC-ENTITY-001
 
 ---
@@ -186,67 +152,21 @@ graph powers both document rendering and traceability inspection.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[part-of]` → DESIGN-CH-6
 - `[verifies]` ← TC-ENTITY-001
 
 ---
 
-### DESIGN-CH-6-4 — Traceability Component
+### DESIGN-CH-6-4 — Document body component
 
-**Kind:** design-note | **Status:** approved
+**Kind:** design-note | **Status:** draft
 
-Traceability is an ECS component attached to any entity — not a separate
-`TraceabilityLink` entity type.
+Free-form authored content, such as design notes and sections, is stored in
+a document body component. That keeps longer prose available to reports and
+rendered documents without overloading the short description field.
 
-```c
-TraceabilityComponent {
-    entries: flat string of "\n"-separated "target_key\trelation_type" pairs
-    count:   number of outgoing links
-}
-```
-
-**YAML key:** `traceability` — a relation-keyed mapping where each key is a
-relation type and each value is a single target key (scalar) or a list of
-target keys (sequence):
-
-```yaml
-traceability:
-  derived-from: REQ-SYS-005
-  verified-by:
-    - TC-SW-001
-    - TC-SW-002
-  implemented-in: src/auth/login.c
-```
-
-**Relation types** are free-form strings (e.g. `"implements"`, `"verifies"`,
-`"refines"`, `"derived-from"`).
-
-**N:M relationships** are natural because any entity can carry the component
-and each entry points to any target entity or artefact.
-
-**Integration with TripletStore:** The component and the triplet store serve
-complementary roles that avoid duplication:
-
-- `TraceabilityComponent` on an `Entity` is the per-entity view populated
-  during YAML parsing. It is a fixed-size, stack-allocatable struct (no heap).
-- `TripletStore` is the global indexed view. Each entry in
-  `TraceabilityComponent` maps directly to a `(entity_key, relation_type,
-  target_key)` triple.
-- `entity_traceability_to_triplets(entity, store)` loads the component's
-  entries into the store as triples; the store deduplicates automatically.
-- Queries that need global lookup (e.g. "find everything verified by TC-SW-001")
-  are served by `triplet_store_find_by_object()`; per-entity forward reads are
-  served by the component directly.
-
-
-**Tags:**
-
-- ecs
-- traceability
 
 **Traceability:**
 
-- `[part-of]` → DESIGN-CH-6
 - `[part-of]` → SDD-MAIN-001
 - `[verifies]` ← TC-ENTITY-001
 
@@ -264,7 +184,6 @@ workflow the project is built around.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[part-of]` → DESIGN-CH-7
 - `[verifies]` ← TC-NEW-CMD-001
 
 ---
@@ -281,7 +200,6 @@ the formatter layer rather than duplicated in command logic.
 **Traceability:**
 
 - `[part-of]` → SDD-MAIN-001
-- `[part-of]` → DESIGN-CH-7
 - `[verifies]` ← TC-REPORT-001
 
 ---
